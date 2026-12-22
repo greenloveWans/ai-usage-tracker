@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AI Usage Tracker</title>
+
+  <!-- iOS PWA 설정 (무료 홈 화면 추가용) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AI 사용량" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <!-- 단일 파일 내장 앱 아이콘 (SVG) -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230A0A0A'/%3E%3Crect x='24' y='110' width='28' height='42' rx='8' fill='%233B82F6'/%3E%3Crect x='76' y='66' width='28' height='86' rx='8' fill='%2310B981'/%3E%3Crect x='128' y='38' width='28' height='114' rx='8' fill='%23F59E0B'/%3E%3C/svg%3E" />
+
+  <style>
+    :root {
+      --bg: #0A0A0A;
+      --surface: #141416;
+      --surface-2: #1E1E22;
+      --border: #27272A;
+      --text: #F5F5F5;
+      --text-muted: #A1A1AA;
+      --gemini: #3B82F6;
+      --gpt: #10B981;
+      --claude: #F59E0B;
+      --danger: #EF4444;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+      font-variant-numeric: tabular-nums;
+      min-height: 100vh;
+      padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px);
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 2px;
+    }
+
+    header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header .month-badge {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    /* 통합 요약 카드 */
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .summary-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    .summary-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .summary-value {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .summary-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    .summary-footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* 모델별 카드 */
+    .provider-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .provider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .provider-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .provider-cost {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .metric-box {
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .metric-box span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .metric-box strong {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1.2fr;
+      gap: 8px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:active {
+      transform: scale(0.96);
+      opacity: 0.85;
+    }
+
+    .btn-add {
+      color: #fff;
+      border-color: transparent;
+    }
+
+    /* 비용 직접 입력 토글 영역 */
+    .cost-editor {
+      display: none;
+      background: #0F0F11;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      gap: 8px;
+      flex-direction: column;
+    }
+
+    .cost-editor.open {
+      display: flex;
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    input[type="number"] {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    input[type="number"]:focus {
+      border-color: var(--text-muted);
+    }
+
+    /* 하단 관리 영역 */
+    .actions-footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 11px;
+    }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>AI 사용량 트래커</h1>
+      <span class="month-badge" id="currentMonth"></span>
+    </header>
+
+    <!-- 통합 요약 -->
+    <section class="summary-card">
+      <div class="summary-top">
+        <div>
+          <div class="summary-label">이번 달 총 예상 비용</div>
+          <div class="summary-value" id="totalCost">$0.00</div>
+        </div>
+        <div class="summary-sub">
+          <div id="totalCalls">총 0회</div>
+          <div id="budgetText">예산 $60.00</div>
+        </div>
+      </div>
+      <div class="bar-bg">
+        <div class="bar-fill" id="totalBar" style="width: 0%; background: var(--gemini);"></div>
+      </div>
+      <div class="summary-footer">
+        <span id="budgetPercent">예산 대비 0%</span>
+        <span style="cursor:pointer; text-decoration:underline;" onclick="editBudget()">월 예산 변경</span>
+      </div>
+    </section>
+
+    <!-- 3사별 카드 렌더링 영역 -->
+    <div id="providerList" style="display:flex; flex-direction:column; gap:12px;"></div>
+
+    <!-- 초기화 / 내보내기 -->
+    <div class="actions-footer">
+      <button class="btn-ghost" onclick="exportJSON()">JSON 백업 복사</button>
+      <button class="btn-ghost btn-danger" onclick="resetMonth()">이번 달 초기화</button>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'ai_usage_tracker_v1';
+
+    const DEFAULT_STATE = {
+      budget: 60.0,
+      providers: {
+        gemini: {
+          name: 'Gemini',
+          color: '#3B82F6',
+          calls: 0,
+          extraCost: 0,      // API 등 직접 추가 비용 ($)
+          unitCost: 0.01,    // 1회당 예상 단가 ($)
+          monthlyLimit: 300  // 월 목표 횟수
+        },
+        gpt: {
+          name: 'ChatGPT',
+          color: '#10B981',
+          calls: 0,
+          extraCost: 0,
+          unitCost: 0.02,
+          monthlyLimit: 300
+        },
+        claude: {
+          name: 'Claude',
+          color: '#F59E0B',
+          calls: 0,
+          extraCost: 0,
+          unitCost: 0.03,
+          monthlyLimit: 300
+        }
+      }
+    };
+
+    let state = loadState();
+    let openEditorKey = null;
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        return JSON.parse(saved);
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getProviderTotalCost(p) {
+      return p.calls * p.unitCost + p.extraCost;
+    }
+
+    function render() {
+      const now = new Date();
+      document.getElementById('currentMonth').textContent =
+        `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+      const listEl = document.getElementById('providerList');
+      listEl.innerHTML = '';
+
+      let totalCalls = 0;
+      let totalCost = 0;
+
+      Object.entries(state.providers).forEach(([key, p]) => {
+        const cost = getProviderTotalCost(p);
+        const pct = p.monthlyLimit > 0 ? Math.min(100, (p.calls / p.monthlyLimit) * 100) : 0;
+        totalCalls += p.calls;
+        totalCost += cost;
+
+        const card = document.createElement('section');
+        card.className = 'provider-card';
+        card.innerHTML = `
+          <div class="provider-header">
+            <div class="provider-title">
+              <span class="dot" style="background:${p.color};"></span>
+              <span>${p.name}</span>
+            </div>
+            <div class="provider-cost">$${cost.toFixed(2)}</div>
+          </div>
+
+          <div class="metrics">
+            <div class="metric-box">
+              <span>호출 횟수</span>
+              <strong>${p.calls} / ${p.monthlyLimit}</strong>
+            </div>
+            <div class="metric-box">
+              <span>회당 단가 / 추가비용</span>
+              <strong>$${p.unitCost.toFixed(2)} / $${p.extraCost.toFixed(2)}</strong>
+            </div>
+          </div>
+
+          <div class="bar-bg">
+            <div class="bar-fill" style="width:${pct}%; background:${p.color};"></div>
+          </div>
+
+          <div class="btn-row">
+            <button onclick="changeCalls('${key}', -1)">-1</button>
+            <button class="btn-add" style="background:${p.color};" onclick="changeCalls('${key}', 1)">+1</button>
+            <button onclick="changeCalls('${key}', 5)">+5</button>
+            <button onclick="toggleEditor('${key}')">비용·한도</button>
+          </div>
+
+          <div class="cost-editor ${openEditorKey === key ? 'open' : ''}">
+            <div class="input-row">
+              <label class="field">
+                회당 예상 단가 ($)
+                <input type="number" step="0.005" min="0" value="${p.unitCost}"
+                  onchange="updateField('${key}', 'unitCost', this.value)" />
+              </label>
+              <label class="field">
+                직접 추가 비용 ($)
+                <input type="number" step="0.1" min="0" value="${p.extraCost}"
+                  onchange="updateField('${key}', 'extraCost', this.value)" />
+              </label>
+            </div>
+            <label class="field">
+              월 목표 호출 횟수
+              <input type="number" step="10" min="1" value="${p.monthlyLimit}"
+                onchange="updateField('${key}', 'monthlyLimit', this.value)" />
+            </label>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      const budgetPct = state.budget > 0 ? (totalCost / state.budget) * 100 : 0;
+      const barEl = document.getElementById('totalBar');
+      document.getElementById('totalCost').textContent = `$${totalCost.toFixed(2)}`;
+      document.getElementById('totalCalls').textContent = `총 ${totalCalls}회`;
+      document.getElementById('budgetText').textContent = `예산 $${state.budget.toFixed(2)}`;
+      document.getElementById('budgetPercent').textContent = `예산 대비 ${budgetPct.toFixed(0)}%`;
+
+      barEl.style.width = `${Math.min(100, budgetPct)}%`;
+      barEl.style.background = budgetPct >= 90 ? 'var(--danger)' : 'var(--gemini)';
+    }
+
+    function changeCalls(key, delta) {
+      const next = state.providers[key].calls + delta;
+      state.providers[key].calls = Math.max(0, next);
+      saveState();
+      render();
+    }
+
+    function toggleEditor(key) {
+      openEditorKey = openEditorKey === key ? null : key;
+      render();
+    }
+
+    function updateField(key, field, value) {
+      const num = parseFloat(value);
+      state.providers[key][field] = isNaN(num) || num < 0 ? 0 : num;
+      saveState();
+      render();
+    }
+
+    function editBudget() {
+      const input = prompt('이번 달 통합 예산($)을 입력하세요:', state.budget);
+      if (input === null) return;
+      const val = parseFloat(input);
+      if (!isNaN(val) && val > 0) {
+        state.budget = val;
+        saveState();
+        render();
+      }
+    }
+
+    function exportJSON() {
+      const text = JSON.stringify(state, null, 2);
+      navigator.clipboard?.writeText(text)
+        .then(() => alert('현재 사용량 데이터를 클립보드에 복사했습니다.'))
+        .catch(() => prompt('아래 JSON 데이터를 복사하세요:', text));
+    }
+
+    function resetMonth() {
+      if (!confirm('이번 달 호출 횟수와 추가 비용을 0으로 초기화할까요?')) return;
+      Object.values(state.providers).forEach((p) => {
+        p.calls = 0;
+        p.extraCost = 0;
+      });
+      saveState();
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
